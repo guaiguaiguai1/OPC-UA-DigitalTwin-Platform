@@ -25,12 +25,12 @@ const { Header, Sider, Content } = Layout
 const { Text } = Typography
 
 const menuItems = [
-  { key: '/', icon: <DashboardOutlined />, label: 'Dashboard' },
-  { key: '/nodes', icon: <NodeIndexOutlined />, label: 'OPC UA Explorer' },
-  { key: '/devices', icon: <DesktopOutlined />, label: 'Devices' },
-  { key: '/3d-view', icon: <BoxPlotOutlined />, label: '3D Factory' },
-  { key: '/telemetry', icon: <LineChartOutlined />, label: 'Telemetry' },
-  { key: '/alerts', icon: <AlertOutlined />, label: 'Alerts' },
+  { key: '/', icon: <DashboardOutlined />, label: 'Dashboard | 首页总览' },
+  { key: '/nodes', icon: <NodeIndexOutlined />, label: 'OPC UA Explorer | 节点浏览' },
+  { key: '/devices', icon: <DesktopOutlined />, label: 'Devices | 设备管理' },
+  { key: '/3d-view', icon: <BoxPlotOutlined />, label: '3D Factory | 三维工厂' },
+  { key: '/telemetry', icon: <LineChartOutlined />, label: 'Telemetry | 远程监测' },
+  { key: '/alerts', icon: <AlertOutlined />, label: 'Alerts | 告警中心' },
 ]
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -65,9 +65,41 @@ function AppLayout() {
         breakpoint="lg"
         collapsedWidth={80}
       >
-        <div style={{ height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-          <CloudServerOutlined style={{ fontSize: 24, color: '#1890ff', marginRight: 8 }} />
-          <Text style={{ color: '#fff', fontSize: 14, fontWeight: 600 }}>OPC UA Digital Twin</Text>
+        <div
+          style={{
+            height: 64,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'linear-gradient(135deg, #001529 0%, #003a70 50%, #00528a 100%)',
+            borderBottom: '1px solid rgba(255,255,255,0.08)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 6,
+                background: 'linear-gradient(135deg, #1890ff, #36cfc9)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 2px 8px rgba(24,144,255,0.35)',
+              }}
+            >
+              <CloudServerOutlined style={{ fontSize: 18, color: '#fff' }} />
+            </div>
+            <div>
+              <Text style={{ color: '#fff', fontSize: 14, fontWeight: 600, lineHeight: '20px', display: 'block' }}>
+                OPC UA Digital Twin
+              </Text>
+              <Text style={{ color: 'rgba(255,255,255,0.45)', fontSize: 10, lineHeight: '14px', display: 'block' }}>
+                v1.0
+              </Text>
+            </div>
+          </div>
         </div>
         <Menu
           theme="dark"
@@ -79,7 +111,18 @@ function AppLayout() {
         />
       </Sider>
       <Layout>
-        <Header style={{ background: '#fff', padding: '0 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
+        <Header
+          style={{
+            background: '#fff',
+            padding: '0 24px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+            borderBottom: '2px solid transparent',
+            borderImage: 'linear-gradient(90deg, #1890ff, #36cfc9, #722ed1) 1',
+          }}
+        >
           <Text style={{ fontSize: 16, fontWeight: 500 }}>
             {menuItems.find((m) => m.key === location.pathname)?.label || 'OPC UA Digital Twin Platform'}
           </Text>

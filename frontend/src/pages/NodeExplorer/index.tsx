@@ -1,5 +1,5 @@
-import { useEffect, useState, useCallback } from 'react'
-import { Row, Col, Card, Tree, Descriptions, Tag, Typography, Spin, Empty, Badge, Space, Input } from 'antd'
+import { useEffect, useState, useCallback, useMemo } from 'react'
+import { Row, Col, Card, Tree, Descriptions, Tag, Typography, Spin, Empty, Badge, Space, Input, Button, message, Divider } from 'antd'
 import {
   ApartmentOutlined,
   DatabaseOutlined,
@@ -9,6 +9,7 @@ import {
   NumberOutlined,
   FileTextOutlined,
   SearchOutlined,
+  CopyOutlined,
 } from '@ant-design/icons'
 import type { DataNode } from 'antd/es/tree'
 import { getNodeTree, getNode } from '../../api/services'
@@ -62,6 +63,16 @@ const nodeClassColors: Record<string, string> = {
   VariableType: 'cyan',
   ReferenceType: 'magenta',
   DataType: 'red',
+}
+
+const nodeClassStripColors: Record<string, string> = {
+  Object: '#1890ff',
+  Variable: '#52c41a',
+  Method: '#722ed1',
+  ObjectType: '#fa8c16',
+  VariableType: '#13c2c2',
+  ReferenceType: '#eb2f96',
+  DataType: '#f5222d',
 }
 
 // Fallback tree data for when API is unavailable
@@ -130,19 +141,43 @@ const fallbackTree: AntdTreeNode[] = [
   },
 ]
 
-function convertToTreeData(nodes: AntdTreeNode[]): DataNode[] {
+function highlightText(text: string, search: string): React.ReactNode {
+  if (!search) return text
+  const index = text.toLowerCase().indexOf(search.toLowerCase())
+  if (index === -1) return text
+  return (
+    <span>
+      {text.slice(0, index)}
+      <span style={{ background: '#ffd666', borderRadius: 2, padding: '0 1px' }}>
+        {text.slice(index, index + search.length)}
+      </span>
+      {text.slice(index + search.length)}
+    </span>
+  )
+}
+
+function convertToTreeData(nodes: AntdTreeNode[], searchValue: string): DataNode[] {
   return nodes.map((node) => ({
     key: node.key,
     title: (
-      <Space size={4}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <div
+          style={{
+            width: 3,
+            height: 20,
+            borderRadius: 2,
+            background: nodeClassStripColors[node.nodeClass] || '#d9d9d9',
+            flexShrink: 0,
+          }}
+        />
         {nodeClassIcons[node.nodeClass] || <ApartmentOutlined />}
-        <span>{node.browseName}</span>
+        <span>{highlightText(node.browseName, searchValue)}</span>
         <Tag color={nodeClassColors[node.nodeClass] || 'default'} style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>
           {node.nodeClass}
         </Tag>
-      </Space>
+      </div>
     ),
-    children: node.children.length > 0 ? convertToTreeData(node.children) : undefined,
+    children: node.children.length > 0 ? convertToTreeData(node.children, searchValue) : undefined,
     isLeaf: node.children.length === 0,
   }))
 }
@@ -169,31 +204,58 @@ function getAllKeys(nodes: AntdTreeNode[]): string[] {
   return keys
 }
 
+function collectNodeClassCounts(nodes: AntdTreeNode[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const node of nodes) {
+    counts[node.nodeClass] = (counts[node.nodeClass] || 0) + 1
+    if (node.children.length > 0) {
+      const childCounts = collectNodeClassCounts(node.children)
+      for (const [cls, count] of Object.entries(childCounts)) {
+        counts[cls] = (counts[cls] || 0) + count
+      }
+    }
+  }
+  return counts
+}
+
 export default function NodeExplorer() {
   const [treeData, setTreeData] = useState<AntdTreeNode[]>([])
-  const [treeViewData, setTreeViewData] = useState<DataNode[]>([])
   const [selectedNode, setSelectedNode] = useState<AntdTreeNode | null>(null)
   const [nodeDetail, setNodeDetail] = useState<NodeDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [expandedKeys, setExpandedKeys] = useState<string[]>(['1', '2', '5', '6', '10', '12'])
   const [searchValue, setSearchValue] = useState('')
+  const [messageApi, contextHolder] = message.useMessage()
 
   useEffect(() => {
     const fetchTree = async () => {
       try {
         const res = await getNodeTree()
         setTreeData(res.data)
-        setTreeViewData(convertToTreeData(res.data))
       } catch {
         setTreeData(fallbackTree)
-        setTreeViewData(convertToTreeData(fallbackTree))
       } finally {
         setLoading(false)
       }
     }
     fetchTree()
   }, [])
+
+  const treeViewData = useMemo(
+    () => convertToTreeData(treeData, searchValue),
+    [treeData, searchValue]
+  )
+
+  const nodeClassCounts = useMemo(
+    () => collectNodeClassCounts(treeData),
+    [treeData]
+  )
+
+  const totalNodes = useMemo(
+    () => Object.values(nodeClassCounts).reduce((sum, c) => sum + c, 0),
+    [nodeClassCounts]
+  )
 
   const handleSelect = useCallback(async (selectedKeys: React.Key[]) => {
     if (selectedKeys.length === 0) return
@@ -250,11 +312,22 @@ export default function NodeExplorer() {
     }
   }
 
+  const handleCopyNodeId = useCallback(() => {
+    if (nodeDetail?.node.nodeId) {
+      navigator.clipboard.writeText(nodeDetail.node.nodeId).then(() => {
+        messageApi.success('NodeId copied to clipboard')
+      }).catch(() => {
+        messageApi.error('Failed to copy')
+      })
+    }
+  }, [nodeDetail, messageApi])
+
   return (
     <div>
+      {contextHolder}
       <Title level={4} style={{ marginBottom: 16 }}>
         <ApartmentOutlined style={{ marginRight: 8, color: '#1890ff' }} />
-        OPC UA Address Space Browser
+        OPC UA Address Space Browser | 节点浏览器
       </Title>
       <Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
         Browse the OPC UA information model of the factory digital twin. Navigate the node hierarchy to inspect objects, variables, and their attributes.
@@ -265,8 +338,8 @@ export default function NodeExplorer() {
             title={
               <Space>
                 <ApartmentOutlined />
-                <span>Node Hierarchy</span>
-                <Badge count={getAllKeys(treeData).length} style={{ backgroundColor: '#1890ff' }} overflowCount={999} />
+                <span>Node Hierarchy | 节点树</span>
+                <Badge count={totalNodes} style={{ backgroundColor: '#1890ff' }} overflowCount={999} />
               </Space>
             }
             bodyStyle={{ padding: 0, maxHeight: 'calc(100vh - 260px)', overflow: 'auto' }}
@@ -298,13 +371,50 @@ export default function NodeExplorer() {
               />
             )}
           </Card>
+
+          <Card
+            title={<span>Node Statistics | 节点统计</span>}
+            size="small"
+            style={{ marginTop: 16 }}
+            bodyStyle={{ padding: '12px 16px' }}
+          >
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {Object.entries(nodeClassCounts)
+                .sort(([, a], [, b]) => b - a)
+                .map(([nodeClass, count]) => (
+                  <div
+                    key={nodeClass}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 10px',
+                      background: '#fafafa',
+                      borderRadius: 6,
+                      border: '1px solid #f0f0f0',
+                    }}
+                  >
+                    {nodeClassIcons[nodeClass] || <ApartmentOutlined />}
+                    <Text style={{ fontSize: 12 }}>{nodeClass}</Text>
+                    <Badge
+                      count={count}
+                      style={{
+                        backgroundColor: nodeClassStripColors[nodeClass] || '#d9d9d9',
+                        fontSize: 10,
+                      }}
+                      overflowCount={999}
+                    />
+                  </div>
+                ))}
+            </div>
+          </Card>
         </Col>
         <Col xs={24} lg={14} xl={16}>
           <Card
             title={
               <Space>
                 <DatabaseOutlined />
-                <span>Node Details</span>
+                <span>Node Details | 节点详情</span>
                 {selectedNode && <Tag color={nodeClassColors[selectedNode.nodeClass]}>{selectedNode.nodeClass}</Tag>}
               </Space>
             }
@@ -325,6 +435,15 @@ export default function NodeExplorer() {
               <Spin style={{ display: 'block', margin: '80px auto' }} />
             ) : nodeDetail ? (
               <div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+                  <Button
+                    size="small"
+                    icon={<CopyOutlined />}
+                    onClick={handleCopyNodeId}
+                  >
+                    Copy NodeId
+                  </Button>
+                </div>
                 <Descriptions column={{ xs: 1, sm: 2 }} bordered size="small">
                   <Descriptions.Item label="NodeId">
                     <Text code copyable>{nodeDetail.node.nodeId}</Text>
@@ -384,6 +503,14 @@ export default function NodeExplorer() {
                             <tr key={idx} style={{ borderBottom: '1px solid #f0f0f0' }}>
                               <td style={{ padding: '6px 12px' }}>
                                 <Space size={4}>
+                                  <div
+                                    style={{
+                                      width: 3,
+                                      height: 16,
+                                      borderRadius: 2,
+                                      background: nodeClassStripColors[child.nodeClass] || '#d9d9d9',
+                                    }}
+                                  />
                                   {nodeClassIcons[child.nodeClass]}
                                   {child.browseName}
                                 </Space>
